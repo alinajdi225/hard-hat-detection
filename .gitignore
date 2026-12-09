@@ -1,0 +1,19 @@
+# Environment
+.venv/
+__pycache__/
+*.pyc
+
+# Data (download with scripts/download_dataset.py)
+data/
+
+# Training outputs (key results are copied to results/ and weights/)
+runs/
+*.pt
+!weights/best.pt
+*.cache
+
+# Gradio
+.gradio/
+
+# Logs
+*.log
