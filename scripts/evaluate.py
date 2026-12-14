@@ -38,7 +38,7 @@ def parse_args():
     p.add_argument("--n-images", type=int, default=9)
     p.add_argument("--conf", type=float, default=None,
                    help="threshold for the prediction images (default: configs/inference.yaml)")
-    p.add_argument("--seed", type=int, default=0)
+    p.add_argument("--seed", type=int, default=7, help="picks the sample images (7 = the ones in the README)")
     p.add_argument("--skip-metrics", action="store_true", help="Only regenerate the prediction images")
     return p.parse_args()
 
