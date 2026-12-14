@@ -12,6 +12,9 @@ automated PPE (personal protective equipment) compliance monitoring.
 |---|---|---|---|---|
 | **0.937** | **0.924** | **0.958** | **0.642** | ~7 ms / image |
 
+At the threshold the apps actually run at (conf = 0.14, chosen for safety), **`no_helmet` recall is 0.965** on test
+with precision 0.836. See [Operating threshold](#operating-threshold).
+
 ## Contents
 
 - [Dataset](#dataset)
@@ -147,8 +150,35 @@ then evaluated once on the held-out test split. All numbers below come from
 - **mAP@50**: mean average precision, counting a box as correct when it overlaps the ground truth by at least 50% (IoU ≥ 0.5).
 - **mAP@50-95**: the same metric averaged over stricter IoU thresholds from 0.5 to 0.95, so it also rewards precise box placement.
 
-For a safety use case the important number is **`no_helmet` recall (0.91 on test)**: about 9 in 10
-bare heads are flagged. Most misses are very small or heavily occluded heads in crowded scenes.
+Note that Ultralytics reports precision and recall at the confidence threshold that maximises F1 for
+that run, which is not the threshold a deployed app uses. The next section fixes that.
+
+### Operating threshold
+
+The live script and the web demo need one fixed confidence threshold, and in a safety application a
+missed bare head is worse than a false alarm. [scripts/choose_threshold.py](scripts/choose_threshold.py)
+therefore picks the threshold on the **validation** split that maximises the **F2 score of `no_helmet`**
+(recall weighted twice as much as precision), writes it to [configs/inference.yaml](configs/inference.yaml),
+and then measures the test split at exactly that threshold
+([results/threshold.json](results/threshold.json)):
+
+| Split | Class | Precision | Recall |
+|---|---|---|---|
+| val | helmet | 0.875 | 0.955 |
+| val | no_helmet | 0.776 | 0.950 |
+| **test** | helmet | 0.887 | 0.960 |
+| **test** | **no_helmet** | **0.836** | **0.965** |
+
+**Chosen threshold: conf = 0.14.** About 96 in 100 bare heads raise an alert, and about 1 alert in 6 is
+a false alarm. For comparison, the previous default of 0.4 gave `no_helmet` precision 0.86 / recall
+0.91 on val, missing roughly twice as many bare heads. Most remaining misses are very small or heavily
+occluded heads in crowded scenes. To favour fewer false alarms instead, rerun with `--beta 1` (plain F1),
+or pass `--conf` to `predict.py`.
+
+| `no_helmet` on val | conf 0.14 | 0.25 | 0.40 | 0.50 |
+|---|---|---|---|---|
+| Precision | 0.776 | 0.817 | 0.857 | 0.879 |
+| Recall | 0.950 | 0.932 | 0.907 | 0.881 |
 
 ### Training curves
 
@@ -183,7 +213,12 @@ More plots (F1 / P / R curves, validation-split plots, sample training batches) 
 
 ## Inference: images, video, webcam
 
-The trained weights are included in [weights/best.pt](weights/best.pt).
+The trained weights (20 MB) are published as a
+[GitHub Release](https://github.com/alinajdi225/hard-hat-detection/releases/tag/v1.0) asset rather than
+committed to git, so retraining doesn't grow the repository history. `predict.py` and `app.py` download
+them to `weights/best.pt` on first use and verify the SHA-256 checksum. All scripts build their paths
+from their own location, so they can be run from any folder. The default confidence threshold
+comes from [configs/inference.yaml](configs/inference.yaml).
 
 ```bash
 python scripts/predict.py --source path/to/image.jpg     # single image
@@ -200,7 +235,7 @@ Or from Python:
 from ultralytics import YOLO
 
 model = YOLO("weights/best.pt")
-results = model.predict("site.jpg", conf=0.4)
+results = model.predict("site.jpg", conf=0.14)
 results[0].show()
 ```
 
@@ -217,15 +252,19 @@ Upload an image (or use the webcam) to get the detections plus a safety status m
 ```text
 hard-hat-detection/
 ├── app.py                      # Gradio web demo
-├── configs/train.yaml          # training hyper-parameters
+├── configs/
+│   ├── train.yaml              # training hyper-parameters
+│   └── inference.yaml          # operating confidence threshold (generated)
 ├── scripts/
+│   ├── common.py               # project paths, weights download, threshold loading
 │   ├── download_dataset.py     # download from Kaggle
 │   ├── prepare_dataset.py      # VOC -> YOLO conversion, split, data.yaml
 │   ├── train.py                # fine-tune YOLO26s
 │   ├── evaluate.py             # metrics + result images
+│   ├── choose_threshold.py     # pick the operating threshold on val, report test at it
 │   └── predict.py              # image / video / webcam inference
-├── weights/best.pt             # trained model
-├── results/                    # metrics.json, plots, prediction images
+├── weights/best.pt             # trained model (downloaded from the release, not in git)
+├── results/                    # metrics.json, threshold.json, plots, prediction images
 ├── assets/                     # README images and demo examples
 └── requirements.txt
 ```
@@ -246,8 +285,12 @@ python scripts/prepare_dataset.py --src data/raw --dst data/hardhat
 # 3. Train
 python scripts/train.py
 
-# 4. Evaluate and create figures
+# 4. Choose the operating threshold (on val), then evaluate and create figures
+python scripts/choose_threshold.py --weights runs/detect/hardhat/weights/best.pt
 python scripts/evaluate.py --weights runs/detect/hardhat/weights/best.pt
+
+# 5. Publish new weights as a release (then update WEIGHTS_URL / WEIGHTS_SHA256 in scripts/common.py)
+gh release create v1.1 runs/detect/hardhat/weights/best.pt --title "Weights v1.1"
 ```
 
 ## Acknowledgements

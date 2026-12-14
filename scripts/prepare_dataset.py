@@ -33,14 +33,16 @@ import xml.etree.ElementTree as ET
 from collections import Counter
 from pathlib import Path
 
+ROOT = Path(__file__).resolve().parent.parent  # project root, so defaults work from any folder
+
 SPLITS = ("train", "val", "test")
 
 
 def parse_args() -> argparse.Namespace:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--src", type=Path, default=Path("data/raw"),
+    p.add_argument("--src", type=Path, default=ROOT / "data" / "raw",
                    help="Folder containing 'annotations/' and 'images/' from Kaggle")
-    p.add_argument("--dst", type=Path, default=Path("data/hardhat"), help="Output YOLO dataset folder")
+    p.add_argument("--dst", type=Path, default=ROOT / "data" / "hardhat", help="Output YOLO dataset folder")
     p.add_argument("--val", type=float, default=0.15, help="Validation fraction")
     p.add_argument("--test", type=float, default=0.15, help="Test fraction")
     p.add_argument("--seed", type=int, default=42)

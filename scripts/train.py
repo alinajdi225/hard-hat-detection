@@ -18,7 +18,9 @@ from pathlib import Path
 import yaml
 from ultralytics import YOLO
 
-CFG = Path("configs/train.yaml")
+from common import CONFIGS, from_root
+
+CFG = CONFIGS / "train.yaml"
 
 
 def parse_value(v: str):
@@ -35,8 +37,10 @@ def main() -> None:
         cfg[k] = parse_value(v)
 
     model_name = cfg.pop("model")
-    # Ultralytics nests relative project paths under its own runs dir; make it absolute.
-    cfg["project"] = str(Path(cfg.get("project", "runs/detect")).resolve())
+    # Paths in the config are relative to the project root, not the current folder.
+    # (Ultralytics would also nest a relative project path under its own runs dir.)
+    cfg["data"] = str(from_root(cfg["data"]))
+    cfg["project"] = str(from_root(cfg.get("project", "runs/detect")))
     print(f"Model: {model_name}\nConfig: {cfg}")
     model = YOLO(model_name)          # downloads the COCO-pretrained weights on first use
     model.train(**cfg)

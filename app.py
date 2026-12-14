@@ -4,13 +4,13 @@ Gradio web demo: upload an image (or use the webcam) and get hard-hat detections
     python app.py            # then open http://127.0.0.1:7860
 """
 
-from pathlib import Path
-
 import gradio as gr
 from ultralytics import YOLO
 
-WEIGHTS = Path("weights/best.pt")
-model = YOLO(str(WEIGHTS))
+from scripts.common import ASSETS, alert_conf, get_weights
+
+model = YOLO(str(get_weights()))
+CONF = alert_conf()  # operating threshold chosen by scripts/choose_threshold.py
 
 
 def detect(image, conf):
@@ -28,13 +28,13 @@ def detect(image, conf):
     return r.plot()[:, :, ::-1], status  # BGR -> RGB
 
 
-examples = [[str(p), 0.4] for p in sorted(Path("assets/examples").glob("*.*"))]
+examples = [[str(p), CONF] for p in sorted((ASSETS / "examples").glob("*.*"))]
 
 demo = gr.Interface(
     fn=detect,
     inputs=[
         gr.Image(type="numpy", sources=["upload", "webcam", "clipboard"], label="Input image"),
-        gr.Slider(0.1, 0.9, value=0.4, step=0.05, label="Confidence threshold"),
+        gr.Slider(0.05, 0.9, value=CONF, step=0.01, label="Confidence threshold"),
     ],
     outputs=[gr.Image(type="numpy", label="Detections"), gr.Textbox(label="Safety status")],
     title="Hard Hat Detection",

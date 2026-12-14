@@ -21,7 +21,7 @@ from pathlib import Path
 import kagglehub
 
 DATASET = "andrewmvd/hard-hat-detection"
-DST = Path("data/raw")
+DST = Path(__file__).resolve().parent.parent / "data" / "raw"
 
 
 def download_with_retry(retries: int = 20) -> Path:

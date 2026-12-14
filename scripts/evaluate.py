@@ -25,16 +25,19 @@ import numpy as np
 import yaml
 from ultralytics import YOLO
 
+from common import DATA_YAML, RESULTS, alert_conf, resolve
+
 COLORS = {0: (60, 180, 75), 1: (40, 40, 230), 2: (230, 160, 40)}  # BGR: green, red, blue
 
 
 def parse_args():
     p = argparse.ArgumentParser()
     p.add_argument("--weights", default="runs/detect/hardhat/weights/best.pt")
-    p.add_argument("--data", default="data/hardhat/data.yaml")
-    p.add_argument("--out", default="results")
+    p.add_argument("--data", default=str(DATA_YAML))
+    p.add_argument("--out", default=str(RESULTS))
     p.add_argument("--n-images", type=int, default=9)
-    p.add_argument("--conf", type=float, default=0.4)
+    p.add_argument("--conf", type=float, default=None,
+                   help="threshold for the prediction images (default: configs/inference.yaml)")
     p.add_argument("--seed", type=int, default=0)
     p.add_argument("--skip-metrics", action="store_true", help="Only regenerate the prediction images")
     return p.parse_args()
@@ -91,9 +94,11 @@ def tile(images, cols, size=416):
 
 def main():
     args = parse_args()
-    out = Path(args.out)
+    args.data = str(resolve(args.data))
+    conf = alert_conf() if args.conf is None else args.conf
+    out = resolve(args.out)
     out.mkdir(parents=True, exist_ok=True)
-    model = YOLO(args.weights)
+    model = YOLO(str(resolve(args.weights)))
     names = model.names
 
     # ---- 1. Metrics on val and test --------------------------------------------------------
@@ -119,7 +124,7 @@ def main():
 
     preds, comparisons = [], []
     for img_path in sample:
-        r = model.predict(img_path, conf=args.conf, verbose=False)[0]
+        r = model.predict(img_path, conf=conf, verbose=False)[0]
         img = cv2.imread(str(img_path))
         h, w = img.shape[:2]
         pb = [(int(c), *map(int, xyxy)) for c, xyxy in zip(r.boxes.cls.tolist(), r.boxes.xyxy.tolist())]

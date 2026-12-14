@@ -10,13 +10,16 @@ Usage
 
 Annotated outputs are saved to runs/predict/.
 For live sources a "SAFETY ALERT" banner is shown whenever a bare head is detected.
+The default confidence threshold comes from configs/inference.yaml (see scripts/choose_threshold.py),
+and the trained weights are downloaded from the GitHub Release on first use.
 """
 
 import argparse
-from pathlib import Path
 
 import cv2
 from ultralytics import YOLO
+
+from common import ROOT, alert_conf, get_weights, resolve
 
 NO_HELMET = "no_helmet"
 
@@ -25,7 +28,8 @@ def parse_args():
     p = argparse.ArgumentParser()
     p.add_argument("--weights", default="weights/best.pt")
     p.add_argument("--source", default="0", help="image / folder / video path, or webcam index")
-    p.add_argument("--conf", type=float, default=0.4)
+    p.add_argument("--conf", type=float, default=None,
+                   help="confidence threshold (default: the one in configs/inference.yaml)")
     p.add_argument("--imgsz", type=int, default=640)
     return p.parse_args()
 
@@ -55,12 +59,13 @@ def run_live(model, source, conf, imgsz):
 
 def main():
     args = parse_args()
-    model = YOLO(args.weights)
+    conf = alert_conf() if args.conf is None else args.conf
+    model = YOLO(str(get_weights(args.weights)))
     if args.source.isdigit():
-        run_live(model, args.source, args.conf, args.imgsz)
+        run_live(model, args.source, conf, args.imgsz)
     else:
-        out = Path("runs/predict").resolve()  # absolute, so Ultralytics doesn't nest it
-        model.predict(args.source, conf=args.conf, imgsz=args.imgsz, save=True,
+        out = ROOT / "runs" / "predict"  # absolute, so Ultralytics doesn't nest it
+        model.predict(str(resolve(args.source)), conf=conf, imgsz=args.imgsz, save=True,
                       project=str(out), name="out", exist_ok=True, verbose=False)
         print(f"Saved annotated results to {out / 'out'}")
 
